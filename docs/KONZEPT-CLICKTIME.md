@@ -51,13 +51,11 @@ von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (freigeschalt
   der Tag laut Abteilung ganz genehmigt ist), `deleted` (Genehmigung zurückgenommen), `last_update`
   (JJJJ-MM-TT HH:MM:SS).
 - Umsetzung: `Months::entries()` ruft nach den Buchungen `approvals` für denselben Monat ab und gleicht über `number` ab.
-  Mehrere Datensätze je Nummer: der mit der jüngsten `last_update` gilt; `deleted` = offen. Je Buchung:
-  - `approval`: «Genehmigt» (höchste erreichte Stufe ≥ `final_approver_level`, fehlt dieser: 1), «Teilweise genehmigt»
-    (mindestens Stufe 1, abschliessende Stufe fehlt) oder «Offen»
-  - `approval_level`: «erreichte Stufe/abschliessende Stufe», z. B. «1/2»
-  - `approved_by`, `approved_at`: Person und Zeitpunkt der höchsten erreichten Stufe
-  Antwortet `/approvals` nicht (Scope fehlt, Fehler), bleibt `approval` leer – Buchungen, Abschluss und Import
-  funktionieren unverändert.
+  Mehrere Datensätze je Nummer: der mit der jüngsten `last_update` gilt; `deleted` = offen. Antwortet `/approvals` nicht
+  (Scope fehlt, Fehler), bleibt `approval` leer – Buchungen, Abschluss und Import funktionieren unverändert.
+- Je Buchung `approval`: «Genehmigt» (höchste erreichte Stufe ≥ `final_approver_level`, fehlt dieser: 1), «Teilweise
+  genehmigt» (mindestens Stufe 1, abschliessende Stufe fehlt) oder «Offen»; `approval_level` «erreichte/abschliessende
+  Stufe» (z. B. «1/2»); `approved_by`, `approved_at` = Person und Zeitpunkt der höchsten erreichten Stufe.
 - Anzeige: Monatsblatt (eine Person: «Genehmigt – Name, Datum» bzw. «Teilweise genehmigt (Stufe 1 von 2) – Name,
   Datum»; alle: «genehmigt / Buchungen (n teilweise)»), Zeiterfassung über `quelle_status` («Genehmigt»,
   «Teilweise genehmigt 1/2», «Offen»). Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
