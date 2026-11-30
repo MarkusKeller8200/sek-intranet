@@ -24,7 +24,8 @@ use Throwable;
  * - Pause (eigene Buchung, negative Stunden) → Pause des längsten Arbeitsblocks am Tag.
  * - Sollzeit pro Tag (#103): je Tag eine Abfrage der Kumulative, gespeichert für Soll und Delta der Tagestotale.
  * - Nur Monate «offen» oder «zurück»; gesperrte Monate nur als Vergleich (Nachbuchungen, #164).
- * - Genehmigungsstatus je Buchung als «quelle_status» (#200): «Genehmigt»/«Offen» aus `/approvals`.
+ * - Genehmigungsstatus je Buchung als «quelle_status» (#200, #228): «Genehmigt», «Teilweise genehmigt 1/2» oder «Offen»
+ *   aus `/approvals`.
  */
 final class Importer
 {
@@ -121,7 +122,8 @@ final class Importer
                 'stunden' => round((float) $e['hours'], 2),
                 'notiz' => ($e['notes'] ?? '') !== '' ? mb_substr((string) $e['notes'], 0, 500) : null,
                 // Genehmigungsstatus in ClickTime (#200)
-                'quelle_status' => ($e['approval'] ?? '') !== '' ? mb_substr((string) $e['approval'], 0, 100) : null,
+                // (#228: «Teilweise genehmigt 1/2» bei mehrstufiger Genehmigung)
+                'quelle_status' => self::status($e),
             ];
         }
         foreach ($pause as $day => $hours) {
@@ -209,5 +211,20 @@ final class Importer
         $pause = ($e['pause_min'] ?? null) ? " (−{$e['pause_min']} min)" : '';
 
         return ($own[$b]['name'] ?? $b).' '.number_format((float) ($e['stunden'] ?? 0), 2, '.', "'").' h'.$time.$pause;
+    }
+
+    /**
+     * Genehmigungsstatus für «quelle_status» (#200, #228): «Genehmigt», «Teilweise genehmigt 1/2», «Offen» oder null.
+     *
+     * @param  array<string, mixed>  $e
+     */
+    private static function status(array $e): ?string
+    {
+        $status = is_string($e['approval'] ?? null) ? $e['approval'] : '';
+        if ($status === Months::PARTIAL && is_string($e['approval_level'] ?? null) && $e['approval_level'] !== '') {
+            $status .= ' '.$e['approval_level'];
+        }
+
+        return $status !== '' ? mb_substr($status, 0, 100) : null;
     }
 }

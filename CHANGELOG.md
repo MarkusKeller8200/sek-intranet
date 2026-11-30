@@ -28,6 +28,13 @@ laufend unter **Unveröffentlicht**. Ab 0.32.0 entsteht eine Version nur bei ein
 
 ### Neu
 
+- **ClickTime: `/approvals` nach Doku, mehrstufige Genehmigung (#228):** ClickTime hat den Endpunkt freigeschaltet
+  (30.11.2026). «Genehmigungen der Buchungen» ist jetzt `full` (Plugin 0.15), Scope `APPROVALS_READ` bestätigt,
+  Filter `entry_type` und `last_update` im API-Tester beschrieben. Neu ausgewertet werden die Stufen 2 und 3
+  (`approved_2_*`, `approved_3_*`) und `final_approver_level`: «Genehmigt» erst auf der abschliessenden Stufe,
+  davor «Teilweise genehmigt (Stufe 1 von 2)» mit Person und Datum der letzten Stufe. Übersicht «genehmigt /
+  Buchungen (n teilweise)», Import in die Zeiterfassung mit «Teilweise genehmigt 1/2». Demo: Daniel Probe zweistufig.
+
 - **ClickTime: Genehmigungen über `/approvals` (#228, #200):** Neuer Endpunkt «Genehmigungen der Buchungen» (Plugin 0.14,
   Status `partial`, Scope `APPROVALS_READ`). Buchungen kommen weiter aus `/entries`, die Genehmigungen aus `/approvals`;
   abgeglichen wird über die Buchungsnummer (`number`). Je Nummer zählt der jüngste Datensatz (`last_update`),

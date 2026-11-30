@@ -1,7 +1,7 @@
 {
     "id": "clicktime",
     "name": "ClickTime",
-    "version": "0.14",
+    "version": "0.15",
     "api": 1,
     "category": "other",
     "author": "SekBülach Intranet",
@@ -17,7 +17,7 @@
             "client_id_setting": "client_id",
             "client_secret_setting": "client_secret"
         },
-        "auth_note": "In ClickTime unter Einstellungen › OpenAPI Clients einen Client nur mit den Scopes anlegen, die das Intranet braucht: EMPLOYEES_READ, DEPARTMENTS_READ, ENTRIES_READ, CUMULATIVES_READ, BALANCES_READ, PUBLIC_HOLIDAY_CALENDARS_READ, APPROVALS_READ (Genehmigungen, sobald freigeschaltet); für «Mitarbeitende anlegen» zusätzlich EMPLOYEES_WRITE. Übrige Scopes nicht vergeben. client_id und client_secret werden verschlüsselt gespeichert und nie angezeigt; das Token (1 Stunde) wird zwischengespeichert.",
+        "auth_note": "In ClickTime unter Einstellungen › OpenAPI Clients einen Client nur mit den Scopes anlegen, die das Intranet braucht: EMPLOYEES_READ, DEPARTMENTS_READ, ENTRIES_READ, CUMULATIVES_READ, BALANCES_READ, PUBLIC_HOLIDAY_CALENDARS_READ, APPROVALS_READ (Genehmigungen); für «Mitarbeitende anlegen» zusätzlich EMPLOYEES_WRITE. Übrige Scopes nicht vergeben. client_id und client_secret werden verschlüsselt gespeichert und nie angezeigt; das Token (1 Stunde) wird zwischengespeichert.",
         "endpoints": [
             {
                 "id": "departments",
@@ -176,7 +176,7 @@
                 "method": "GET",
                 "path": "/approvals",
                 "label": "Genehmigungen der Buchungen",
-                "status": "partial",
+                "status": "full",
                 "use": "Monatsdaten (Genehmigung durch Vorgesetzte)",
                 "scope": "APPROVALS_READ",
                 "personal_data": true,
@@ -185,10 +185,10 @@
                         "name": "filters",
                         "repeat": true,
                         "example": "day::GE::2026-10-01|day::LE::2026-10-31",
-                        "help": "Filter feld::OP::wert (OP: EQ, IN, LIKE, GE, LE); mehrere mit «|» trennen."
+                        "help": "Filter feld::OP::wert: day::GE/LE (JJJJ-MM-TT, beide nötig, höchstens 1 Monat), entry_type::IN::1000,2000, last_update::GE/LE::JJJJ-MM-TT_HH:MM:SS; mehrere mit «|» trennen."
                     }
                 ],
-                "note": "Angekündigt von ClickTime (27.11.2026), noch nicht freigeschaltet. Je Buchung: number (wie in /entries), day, entry_type_number, approved_1_by (Personalnummer der genehmigenden Person), approved_1_at, deleted (Genehmigung zurückgenommen), last_update. Abgleich mit /entries über number. Filter und Scope-Name (APPROVALS_READ) noch zu bestätigen."
+                "note": "ClickTime API V3 (dev.clicktime.ch, Ordner «Approvals»). Je Buchung: number (wie in /entries), day, entry_type_number, approved_1_by/approved_1_at bis approved_3_by/approved_3_at (Personalnummer und Zeitpunkt je Genehmigungsstufe), final_approver_level (Stufe 1–3, auf der die Buchung laut Abteilung ganz genehmigt ist), deleted (Genehmigung zurückgenommen), last_update (JJJJ-MM-TT HH:MM:SS). Abgleich mit /entries über number."
             },
             {
                 "id": "cumulatives",

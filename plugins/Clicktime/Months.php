@@ -13,8 +13,8 @@ use RuntimeException;
  *
  * - Monat: Buchungen (`entries`, höchstens ein Monat pro Abfrage), Kumulative, Salden am Monatsende, Feiertage.
  * - Vollständigkeit: Arbeitstage (Mo–Fr) ohne Buchung, Feiertage ausgenommen.
- * - Genehmigung (#200): Buchungen aus `entries`, Genehmigungen aus `approvals`, Abgleich über die Buchungsnummer
- *   (`number`). Solange ClickTime `/approvals` nicht freigeschaltet hat, bleibt der Status leer.
+ * - Genehmigung (#200, #228): Buchungen aus `entries`, Genehmigungen aus `approvals` (bis zu drei Stufen), Abgleich
+ *   über die Buchungsnummer (`number`). Antwortet `/approvals` nicht (Scope fehlt, Fehler), bleibt der Status leer.
  * - Abschluss: Stand der Buchungen je Person (Nummer, Tag, Zeit, Stunden, Art, Tätigkeit – ohne Notizen) als Datei
  *   unter storage/app/private/plugins/clicktime/abschluss/<JJJJ-MM>.json. Danach zeigt der Vergleich mit dem
  *   aktuellen Stand, was neu, geändert oder gelöscht ist.
@@ -30,6 +30,9 @@ final class Months
     public const APPROVED = 'Genehmigt';
 
     public const OPEN = 'Offen';
+
+    /** Mindestens eine Stufe genehmigt, aber noch nicht die abschliessende (`final_approver_level`, #228). */
+    public const PARTIAL = 'Teilweise genehmigt';
 
     /** Ob `/approvals` beim letzten Abruf geantwortet hat (null = noch nicht abgefragt). */
     private ?bool $approvalsAvailable = null;
@@ -101,12 +104,12 @@ final class Months
     }
 
     /**
-     * Genehmigungen des Monats je Buchungsnummer (ClickTime, angekündigt 27.11.2026). Je Nummer zählt der Datensatz mit
-     * der jüngsten Änderung (`last_update`); zurückgenommene (`deleted`) und solche ohne `approved_1_at` gelten als
-     * nicht genehmigt und fehlen. null = Endpunkt nicht verfügbar (noch nicht freigeschaltet, Scope fehlt, Fehler) –
-     * dann bleiben die Buchungen ohne Genehmigungsstatus.
+     * Genehmigungen des Monats je Buchungsnummer (ClickTime API V3, `GET /approvals`, Scope APPROVALS_READ). Je Nummer
+     * zählt der Datensatz mit der jüngsten Änderung (`last_update`); zurückgenommene (`deleted`) und solche ohne
+     * Genehmigung fehlen. null = Endpunkt nicht verfügbar (Scope fehlt, Fehler) – dann bleiben die Buchungen ohne
+     * Genehmigungsstatus.
      *
-     * @return array<string, array{by: string, at: string, type: string}>|null
+     * @return array<string, array{by: string, at: string, type: string, level: int, final: int}>|null
      */
     public function approvals(string $month): ?array
     {
@@ -132,10 +135,12 @@ final class Months
 
     /**
      * Gültige Genehmigungen aus den Datensätzen von `/approvals`: je Nummer der jüngste (`last_update`), nur nicht
-     * zurückgenommene mit Zeitpunkt.
+     * zurückgenommene mit mindestens einer Stufe. Laut Doku je Stufe 1–3 `approved_<n>_by` (Personalnummer) und
+     * `approved_<n>_at`; `final_approver_level` ist die Stufe, auf der die Buchung ganz genehmigt ist (je Abteilung,
+     * fehlt sie: 1). `level` = höchste erreichte Stufe, `by`/`at` = Person und Zeitpunkt dieser Stufe.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array<string, array{by: string, at: string, type: string}>
+     * @return array<string, array{by: string, at: string, type: string, level: int, final: int}>
      */
     public static function latestApprovals(array $rows): array
     {
@@ -152,14 +157,29 @@ final class Months
         }
         $result = [];
         foreach ($latest as $number => $row) {
-            $at = is_scalar($row['approved_1_at'] ?? null) ? trim((string) $row['approved_1_at']) : '';
-            if (in_array($row['deleted'] ?? false, [true, 'true', 1, '1'], true) || $at === '') {
+            if (in_array($row['deleted'] ?? false, [true, 'true', 1, '1'], true)) {
                 continue;
             }
+            $level = 0;
+            $by = $at = '';
+            for ($n = 1; $n <= 3; $n++) {
+                $stamp = is_scalar($row["approved_{$n}_at"] ?? null) ? trim((string) $row["approved_{$n}_at"]) : '';
+                if ($stamp !== '') {
+                    $level = $n;
+                    $at = $stamp;
+                    $by = is_scalar($row["approved_{$n}_by"] ?? null) ? (string) $row["approved_{$n}_by"] : '';
+                }
+            }
+            if ($level === 0) {
+                continue;
+            }
+            $final = is_numeric($row['final_approver_level'] ?? null) ? (int) $row['final_approver_level'] : 1;
             $result[(string) $number] = [
-                'by' => is_scalar($row['approved_1_by'] ?? null) ? (string) $row['approved_1_by'] : '',
+                'by' => $by,
                 'at' => $at,
                 'type' => is_scalar($row['entry_type_number'] ?? null) ? (string) $row['entry_type_number'] : '',
+                'level' => $level,
+                'final' => max(1, min(3, $final)),
             ];
         }
 
@@ -167,16 +187,24 @@ final class Months
     }
 
     /**
-     * Genehmigung in eine Buchung übernehmen: «Genehmigt» mit Person und Zeitpunkt, sonst «Offen».
+     * Genehmigung in eine Buchung übernehmen: «Genehmigt» (abschliessende Stufe erreicht), «Teilweise genehmigt»
+     * (Stufe «1/2» in `approval_level`) oder «Offen»; Person und Zeitpunkt der höchsten erreichten Stufe.
      *
      * @param  array<string, mixed>  $entry
-     * @param  array{by: string, at: string, type: string}|null  $approval
+     * @param  array{by: string, at: string, type: string, level: int, final: int}|null  $approval
      * @return array<string, mixed>
      */
     public static function withApproval(array $entry, ?array $approval): array
     {
+        $status = match (true) {
+            $approval === null => self::OPEN,
+            $approval['level'] >= $approval['final'] => self::APPROVED,
+            default => self::PARTIAL,
+        };
+
         return [
-            'approval' => $approval !== null ? self::APPROVED : self::OPEN,
+            'approval' => $status,
+            'approval_level' => $approval !== null ? $approval['level'].'/'.$approval['final'] : '',
             'approved_by' => $approval['by'] ?? '',
             'approved_at' => $approval['at'] ?? '',
         ] + $entry;
@@ -184,7 +212,7 @@ final class Months
 
     /**
      * @param  array<string, mixed>  $row
-     * @return array{number: string, day: string, time_from: string, time_to: string, hours: float, type: string, type_name: string, category: string, activity: string, notes: string, approval: string, approved_by: string, approved_at: string}
+     * @return array{number: string, day: string, time_from: string, time_to: string, hours: float, type: string, type_name: string, category: string, activity: string, notes: string, approval: string, approval_level: string, approved_by: string, approved_at: string}
      */
     public static function normalize(array $row): array
     {
@@ -208,6 +236,7 @@ final class Months
             // Genehmigungsstatus (#200): aus /approvals (withApproval); «approval_status» nur als Rückfall, falls
             // ClickTime ihn je Buchung mitliefert
             'approval' => self::approval($row['approval_status'] ?? null),
+            'approval_level' => '',
             'approved_by' => '',
             'approved_at' => '',
         ];

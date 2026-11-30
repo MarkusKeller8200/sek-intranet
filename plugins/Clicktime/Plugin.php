@@ -555,8 +555,8 @@ class Plugin extends BasePlugin implements DemoResponder
         $cumulatives = $months->cumulatives($month, $filter);
         $balances = $months->balances(Months::range($month)[1], $filter);
         $holidays = $months->holidays((int) substr($month, 0, 4));
-        // Genehmigungen (#200): erst sichtbar, wenn ClickTime /approvals freigeschaltet hat
-        $approvalNote = $months->approvalsAvailable() === false ? ' Genehmigungen: noch nicht abrufbar (/approvals).' : '';
+        // Genehmigungen (#200, #228): nur sichtbar, wenn /approvals antwortet (Scope APPROVALS_READ)
+        $approvalNote = $months->approvalsAvailable() === false ? ' Genehmigungen: nicht abrufbar (/approvals, Scope APPROVALS_READ vergeben?).' : '';
 
         $stored = 0;
         if (($options['pdf'] ?? false) === true) {
@@ -624,9 +624,7 @@ class Plugin extends BasePlugin implements DemoResponder
                 'target' => isset($c[0]) ? Months::hours($c[0]['hours']) : '–',
                 'balances' => implode(', ', array_map(fn (array $b): string => $b['name'].' '.Months::hours($b['value']).' '.$b['unit'], $balances[$no] ?? [])),
                 'gaps' => (string) count(Months::gaps($month, $entries[$no] ?? [], $holidays)),
-                'approved' => $months->approvalsAvailable() === true
-                    ? count(array_filter($entries[$no] ?? [], fn (array $e): bool => ($e['approval'] ?? '') === Months::APPROVED)).' / '.count($entries[$no] ?? [])
-                    : '–',
+                'approved' => $months->approvalsAvailable() === true ? self::approvalCount($entries[$no] ?? []) : '–',
             ];
         }
 
@@ -642,7 +640,21 @@ class Plugin extends BasePlugin implements DemoResponder
     }
 
     /**
-     * Genehmigung einer Buchung als Text (#200): «Genehmigt – Name, TT.MM.JJJJ», «Offen» oder leer (unbekannt).
+     * Genehmigte Buchungen einer Person (#228): «genehmigt / Buchungen», teilweise genehmigte in Klammern.
+     *
+     * @param  array<string, array<string, mixed>>  $entries
+     */
+    private static function approvalCount(array $entries): string
+    {
+        $count = fn (string $status): int => count(array_filter($entries, fn (array $e): bool => ($e['approval'] ?? '') === $status));
+        $partial = $count(Months::PARTIAL);
+
+        return $count(Months::APPROVED).' / '.count($entries).($partial > 0 ? " ({$partial} teilweise)" : '');
+    }
+
+    /**
+     * Genehmigung einer Buchung als Text (#200, #228): «Genehmigt – Name, TT.MM.JJJJ», «Teilweise genehmigt (Stufe 1
+     * von 2) – Name, TT.MM.JJJJ», «Offen» oder leer (unbekannt).
      *
      * @param  array<string, mixed>  $entry
      * @param  array<string, string>  $people  Nr. → Name
@@ -650,8 +662,12 @@ class Plugin extends BasePlugin implements DemoResponder
     private static function approvalText(array $entry, array $people): string
     {
         $status = (string) ($entry['approval'] ?? '');
-        if ($status !== Months::APPROVED) {
+        if (! in_array($status, [Months::APPROVED, Months::PARTIAL], true)) {
             return $status;
+        }
+        $level = explode('/', (string) ($entry['approval_level'] ?? ''));
+        if ($status === Months::PARTIAL && count($level) === 2) {
+            $status .= " (Stufe {$level[0]} von {$level[1]})";
         }
         $by = (string) ($entry['approved_by'] ?? '');
         $at = (string) ($entry['approved_at'] ?? '');
@@ -1319,9 +1335,10 @@ class Plugin extends BasePlugin implements DemoResponder
     }
 
     /**
-     * Genehmigungen im Demo-Modus (#200, Felder wie von ClickTime angekündigt): Buchungen der ersten Monatshälfte
+     * Genehmigungen im Demo-Modus (#200, #228, Felder laut ClickTime API V3): Buchungen der ersten Monatshälfte
      * genehmigt (durch Nr. 2, bei Nr. 2 durch Nr. 1); bei Person 1 wurde die Genehmigung des 15. zurückgenommen
-     * (jüngerer Datensatz mit deleted).
+     * (jüngerer Datensatz mit deleted). Person 3 hat eine zweistufige Genehmigung (`final_approver_level` 2): bis zum
+     * 10. beide Stufen (2. Stufe durch Nr. 1), danach nur die erste.
      *
      * @param  array<string, array{0: string, 1: string}>  $filters
      * @return list<array<string, mixed>>
@@ -1337,7 +1354,15 @@ class Plugin extends BasePlugin implements DemoResponder
             $by = (int) $e['employee_no'] === 2 ? 1 : 2;
             $at = date('Y-m-d H:i:s', (int) strtotime($day.' +1 day 09:00'));
             $row = ['number' => $e['number'], 'day' => $day, 'entry_type_number' => $e['entry_type_number'] ?? null,
-                'approved_1_by' => $by, 'approved_1_at' => $at, 'deleted' => false, 'last_update' => $at];
+                'approved_1_by' => $by, 'approved_1_at' => $at, 'approved_2_by' => null, 'approved_2_at' => null,
+                'approved_3_by' => null, 'approved_3_at' => null, 'final_approver_level' => 1, 'deleted' => false, 'last_update' => $at];
+            if ((int) $e['employee_no'] === 3) {
+                $row['final_approver_level'] = 2;
+                if ((int) substr($day, 8, 2) <= 10) {
+                    $second = date('Y-m-d H:i:s', (int) strtotime($day.' +2 days 14:00'));
+                    $row = ['approved_2_by' => 1, 'approved_2_at' => $second, 'last_update' => $second] + $row;
+                }
+            }
             $approvals[] = $row;
             if ((int) $e['employee_no'] === 1 && substr($day, 8, 2) === '15') {
                 $later = date('Y-m-d H:i:s', (int) strtotime($day.' +2 days 10:00'));

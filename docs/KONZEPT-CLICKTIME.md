@@ -1,7 +1,7 @@
 # Konzept ClickTime
 
 Plugin `plugins/Clicktime` (Meilenstein «ClickTime – Integration», #27). Quelle: OpenAPI-Export der Postman-Sammlung
-von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (angekündigt 27.11.2026).
+von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (freigeschaltet 30.11.2026).
 
 ## Grundsätze
 
@@ -43,17 +43,28 @@ von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (angekündigt
 
 ## Genehmigungen (#228, #200)
 
-- Vorschlag ClickTime (27.11.2026): Buchungen über `/entries`, Genehmigungen über `/approvals`, Abgleich über die
-  Eintragsnummer. Felder je Zeiteintrag: `number` (wie in `/entries`), `day`, `entry_type_number`, `approved_1_by`
-  (Personalnummer der/des Vorgesetzten), `approved_1_at`, `deleted` (Genehmigung zurückgenommen), `last_update`.
-- Umsetzung: `Months::entries()` ruft nach den Buchungen `approvals` für denselben Monat ab (`day::GE`/`day::LE`) und
-  setzt je Buchung `approval` («Genehmigt»/«Offen»), `approved_by`, `approved_at`. Mehrere Datensätze je Nummer: der
-  mit der jüngsten `last_update` gilt. Antwortet `/approvals` nicht (noch nicht freigeschaltet, Scope fehlt), bleibt
-  `approval` leer – Buchungen, Abschluss und Import funktionieren unverändert.
-- Anzeige: Monatsblatt (eine Person: «Genehmigt – Name, Datum»; alle: «genehmigt / Buchungen»), Zeiterfassung über
-  `quelle_status`. Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
-- Zu prüfen beim ersten echten Aufruf: Filter von `/approvals`, Name des Scopes, Format von `approved_1_at`, ob
-  `deleted` als eigener Datensatz oder als Zustand desselben Datensatzes kommt (beides wird verarbeitet).
+- Quelle: ClickTime API V3 (dev.clicktime.ch, Ordner «Approvals», freigeschaltet 30.11.2026). `GET /approvals`, Scope
+  `APPROVALS_READ`. Filter: `day::GE` und `day::LE` (JJJJ-MM-TT, beide nötig, höchstens 1 Monat), `entry_type::IN`,
+  `last_update::GE`/`LE` (JJJJ-MM-TT_HH:MM:SS).
+- Felder je Zeiteintrag: `number` (wie in `/entries`), `day`, `entry_type_number`, `approved_1_by`/`approved_1_at` bis
+  `approved_3_by`/`approved_3_at` (Personalnummer und Zeitpunkt je Stufe), `final_approver_level` (Stufe 1–3, auf der
+  der Tag laut Abteilung ganz genehmigt ist), `deleted` (Genehmigung zurückgenommen), `last_update`
+  (JJJJ-MM-TT HH:MM:SS).
+- Umsetzung: `Months::entries()` ruft nach den Buchungen `approvals` für denselben Monat ab und gleicht über `number` ab.
+  Mehrere Datensätze je Nummer: der mit der jüngsten `last_update` gilt; `deleted` = offen. Je Buchung:
+  - `approval`: «Genehmigt» (höchste erreichte Stufe ≥ `final_approver_level`, fehlt dieser: 1), «Teilweise genehmigt»
+    (mindestens Stufe 1, abschliessende Stufe fehlt) oder «Offen»
+  - `approval_level`: «erreichte Stufe/abschliessende Stufe», z. B. «1/2»
+  - `approved_by`, `approved_at`: Person und Zeitpunkt der höchsten erreichten Stufe
+  Antwortet `/approvals` nicht (Scope fehlt, Fehler), bleibt `approval` leer – Buchungen, Abschluss und Import
+  funktionieren unverändert.
+- Anzeige: Monatsblatt (eine Person: «Genehmigt – Name, Datum» bzw. «Teilweise genehmigt (Stufe 1 von 2) – Name,
+  Datum»; alle: «genehmigt / Buchungen (n teilweise)»), Zeiterfassung über `quelle_status` («Genehmigt»,
+  «Teilweise genehmigt 1/2», «Offen»). Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
+- Demo: erste Monatshälfte genehmigt, bei Andrea Muster die Genehmigung vom 15. zurückgenommen, Daniel Probe zweistufig
+  (bis zum 10. beide Stufen, danach nur Stufe 1).
+- Zu prüfen beim ersten echten Aufruf: Format von `approved_<n>_at` und ob `deleted` als eigener Datensatz oder als
+  Zustand desselben Datensatzes kommt (beides wird verarbeitet). Die Doku enthält keine Beispielantwort.
 
 ## Offen (#28)
 

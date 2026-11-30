@@ -233,8 +233,10 @@ class PluginClicktimeTest extends TestCase
         $this->assertStringContainsString('1 Arbeitstage ohne Buchung', (string) $one->json('message'));
         $this->assertContains(['day' => '05.10.2026', 'time' => '', 'hours' => '', 'type' => '', 'approval' => '', 'note' => 'keine Buchung'], $one->json('rows'));
         $this->assertSame('Arbeitszeit', $one->json('rows.0.type'));
-        // Genehmigung aus /approvals (#200; Demo: erste Monatshälfte, durch Nr. 2 am Folgetag)
-        $this->assertSame('Genehmigt – Beat Beispiel, 02.10.2026', $one->json('rows.0.approval'));
+        // Genehmigung aus /approvals (#200, #228; Demo: erste Monatshälfte, Daniel zweistufig – bis 10. beide Stufen,
+        // 2. Stufe durch Nr. 1 zwei Tage später, danach nur Stufe 1 durch Nr. 2 am Folgetag)
+        $this->assertSame('Genehmigt – Andrea Muster, 03.10.2026', $one->json('rows.0.approval'));
+        $this->assertSame('Teilweise genehmigt (Stufe 1 von 2) – Beat Beispiel, 13.10.2026', collect($one->json('rows'))->firstWhere('day', '12.10.2026')['approval']);
         $this->assertSame('Offen', collect($one->json('rows'))->firstWhere('day', '20.10.2026')['approval']);
 
         // alle: Übersicht, PDF je Person nur einmal abgelegt
@@ -242,8 +244,8 @@ class PluginClicktimeTest extends TestCase
         $this->assertCount(5, $all->json('rows'));
         // Kumulative im Aufbau der echten Antwort (cumulative_values, Sollzeit = Nummer 0, sonst Name)
         $this->assertSame('184.80', $all->json('rows.0.target'));
-        // Andrea: 21 Buchungen, 10 genehmigt, die Genehmigung vom 15.10. zurückgenommen
-        $this->assertSame(['9 / 21', '10 / 21', '0 / 0'], [$all->json('rows.0.approved'), $all->json('rows.2.approved'), $all->json('rows.3.approved')]);
+        // Andrea: 21 Buchungen, 10 genehmigt, die Genehmigung vom 15.10. zurückgenommen; Daniel: 6 ganz, 4 erst Stufe 1
+        $this->assertSame(['9 / 21', '6 / 21 (4 teilweise)', '0 / 0'], [$all->json('rows.0.approved'), $all->json('rows.2.approved'), $all->json('rows.3.approved')]);
         $this->assertStringContainsString('Ferien 8.40 h', (string) $one->json('message'));
         $this->assertStringContainsString('5 Monatsblätter', (string) $all->json('message'));
         $doc = collect(app(DocumentRepository::class)->all())->firstWhere('source', 'clicktime:monatsblatt:2026-10:3');
@@ -372,7 +374,7 @@ class PluginClicktimeTest extends TestCase
             ['number' => 2, 'day' => '2026-10-02', 'entry_type_number' => 1000, 'approved_1_by' => 7, 'approved_1_at' => '2026-10-03 09:00:00', 'deleted' => true, 'last_update' => '2026-10-04 10:00:00'],
             ['number' => 2, 'day' => '2026-10-02', 'entry_type_number' => 1000, 'approved_1_by' => 7, 'approved_1_at' => '2026-10-03 09:00:00', 'deleted' => false, 'last_update' => '2026-10-03 09:00:00'],
         ];
-        $this->assertSame(['1' => ['by' => '7', 'at' => '2026-10-02 09:00:00', 'type' => '1000']], Months::latestApprovals($approvals));
+        $this->assertSame(['1' => ['by' => '7', 'at' => '2026-10-02 09:00:00', 'type' => '1000', 'level' => 1, 'final' => 1]], Months::latestApprovals($approvals));
 
         Http::fake([
             self::TOKEN_URL => Http::response(['access_token' => 'token-abc-123456', 'expires_in' => 3600]),
@@ -386,6 +388,30 @@ class PluginClicktimeTest extends TestCase
         $this->assertSame(['Genehmigt', '7', '2026-10-02 09:00:00'], [$list['1']['approval'], $list['1']['approved_by'], $list['1']['approved_at']]);
         $this->assertSame(['Offen', 'Offen'], [$list['2']['approval'], $list['3']['approval']]);
         Http::assertSent(fn (Request $r): bool => str_contains($r->url(), '/approvals') && str_contains(urldecode($r->url()), 'filters=day::GE::2026-10-01'));
+    }
+
+    public function test_multi_level_approvals(): void
+    {
+        // Felder laut ClickTime API V3 (#228), erfundene Werte: Buchung 1 zweistufig ganz genehmigt, Buchung 2 erst
+        // Stufe 1 von 2, Buchung 3 einstufig ohne final_approver_level (gilt als 1)
+        $approvals = [
+            ['number' => 1, 'day' => '2026-10-01', 'entry_type_number' => 1000, 'approved_1_by' => 7, 'approved_1_at' => '2026-10-02 09:00:00',
+                'approved_2_by' => 8, 'approved_2_at' => '2026-10-03 14:00:00', 'approved_3_by' => null, 'approved_3_at' => null,
+                'final_approver_level' => 2, 'deleted' => false, 'last_update' => '2026-10-03 14:00:00'],
+            ['number' => 2, 'day' => '2026-10-02', 'entry_type_number' => 1000, 'approved_1_by' => 7, 'approved_1_at' => '2026-10-03 09:00:00',
+                'approved_2_by' => null, 'approved_2_at' => null, 'final_approver_level' => 2, 'deleted' => false, 'last_update' => '2026-10-03 09:00:00'],
+            ['number' => 3, 'day' => '2026-10-05', 'approved_1_by' => 7, 'approved_1_at' => '2026-10-06 09:00:00', 'deleted' => false, 'last_update' => '2026-10-06 09:00:00'],
+        ];
+        $latest = Months::latestApprovals($approvals);
+        $this->assertSame(['8', '2026-10-03 14:00:00', 2, 2], [$latest['1']['by'], $latest['1']['at'], $latest['1']['level'], $latest['1']['final']]);
+        $this->assertSame([1, 2], [$latest['2']['level'], $latest['2']['final']]);
+        $this->assertSame(1, $latest['3']['final']);
+
+        $entry = Months::normalize(['number' => 1, 'employee_no' => 9, 'day' => '2026-10-01', 'hours' => 8.4]);
+        $this->assertSame(['Genehmigt', '2/2', '8'], array_values(array_intersect_key(Months::withApproval($entry, $latest['1']), array_flip(['approval', 'approval_level', 'approved_by']))));
+        $this->assertSame(['Teilweise genehmigt', '1/2'], [Months::withApproval($entry, $latest['2'])['approval'], Months::withApproval($entry, $latest['2'])['approval_level']]);
+        $this->assertSame('Genehmigt', Months::withApproval($entry, $latest['3'])['approval']);
+        $this->assertSame(['Offen', ''], [Months::withApproval($entry, null)['approval'], Months::withApproval($entry, null)['approval_level']]);
     }
 
     public function test_entries_without_approvals_endpoint(): void
