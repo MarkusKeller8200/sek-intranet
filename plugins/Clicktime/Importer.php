@@ -25,14 +25,14 @@ use Throwable;
  * - Sollzeit pro Tag (#103): je Tag eine Abfrage der Kumulative, gespeichert für Soll und Delta der Tagestotale.
  * - Nur Monate «offen» oder «zurück»; gesperrte Monate nur als Vergleich (Nachbuchungen, #164).
  * - Genehmigungsstatus je Buchung als «quelle_status» (#200, #228): «Genehmigt», «Teilweise genehmigt 1/2» oder «Offen»
- *   aus `/approvals`.
+ *   aus `/approvals`; dazu «genehmigt_von» (Name, sonst «Nr. …») und «genehmigt_am» der höchsten Stufe (#231).
  */
 final class Importer
 {
     public const QUELLE = 'clicktime';
 
     /** Verglichene Felder eines Eintrags. */
-    private const FIELDS = ['datum', 'art', 'buchungsart', 'kategorie', 'beginn', 'ende', 'pause_min', 'stunden', 'notiz', 'quelle_status'];
+    private const FIELDS = ['datum', 'art', 'buchungsart', 'kategorie', 'beginn', 'ende', 'pause_min', 'stunden', 'notiz', 'quelle_status', 'genehmigt_von', 'genehmigt_am'];
 
     public function __construct(private readonly PluginContext $ctx) {}
 
@@ -95,6 +95,15 @@ final class Importer
             $manager->saveSettings($id, ['mapping' => Mapping::format($mapping)] + $manager->state($id)['settings']);
         }
 
+        // Namen der genehmigenden Personen (#231), nur wenn Genehmigungen vorliegen
+        $approvers = [];
+        foreach ($entries as $e) {
+            if ((string) ($e['approved_by'] ?? '') !== '') {
+                $approvers = Plugin::employeeNames($this->ctx);
+                break;
+            }
+        }
+
         // Ziel-Einträge aus ClickTime
         /** @var array<string, array<string, mixed>> $wanted */
         $wanted = [];
@@ -124,6 +133,9 @@ final class Importer
                 // Genehmigungsstatus in ClickTime (#200)
                 // (#228: «Teilweise genehmigt 1/2» bei mehrstufiger Genehmigung)
                 'quelle_status' => self::status($e),
+                // Person und Zeitpunkt der höchsten erreichten Stufe (#231)
+                'genehmigt_von' => self::approver($e, $approvers),
+                'genehmigt_am' => is_string($e['approved_at'] ?? null) && $e['approved_at'] !== '' ? mb_substr($e['approved_at'], 0, 19) : null,
             ];
         }
         foreach ($pause as $day => $hours) {
@@ -211,6 +223,19 @@ final class Importer
         $pause = ($e['pause_min'] ?? null) ? " (−{$e['pause_min']} min)" : '';
 
         return ($own[$b]['name'] ?? $b).' '.number_format((float) ($e['stunden'] ?? 0), 2, '.', "'").' h'.$time.$pause;
+    }
+
+    /**
+     * Name der genehmigenden Person (#231): aus den ClickTime-Mitarbeitenden, sonst «Nr. …»; null ohne Genehmigung.
+     *
+     * @param  array<string, mixed>  $e
+     * @param  array<string, string>  $names  Nr. → Name
+     */
+    private static function approver(array $e, array $names): ?string
+    {
+        $no = is_scalar($e['approved_by'] ?? null) ? (string) $e['approved_by'] : '';
+
+        return $no !== '' ? mb_substr($names[$no] ?? "Nr. {$no}", 0, 100) : null;
     }
 
     /**

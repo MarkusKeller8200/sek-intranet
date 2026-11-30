@@ -14,8 +14,11 @@ export type Eintrag = {
     notiz?: string | null;
     /** Herkunft (#101): «clicktime» = aus ClickTime übernommen */
     quelle?: string | null;
-    /** Genehmigungsstatus in ClickTime (approval_status, #200); leer = ohne Status */
+    /** Genehmigungsstatus in ClickTime (#200, #228); leer = ohne Status */
     quelle_status?: string | null;
+    /** Genehmigende Person und Zeitpunkt (höchste Stufe, #231) */
+    genehmigt_von?: string | null;
+    genehmigt_am?: string | null;
 };
 
 export type Status = {
@@ -166,6 +169,18 @@ export function freigaben(liste: Eintrag[]): [string, number][] {
     }
 
     return [...zaehler.entries()];
+}
+
+/** Genehmigende Person und Datum einer ClickTime-Buchung (#231), z. B. «Beat Beispiel, 02.10.2026»; leer ohne Angaben. */
+export function genehmigung(e: {
+    genehmigt_von?: string | null;
+    genehmigt_am?: string | null;
+}): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.genehmigt_am ?? '');
+
+    return [e.genehmigt_von, m ? `${m[3]}.${m[2]}.${m[1]}` : null]
+        .filter(Boolean)
+        .join(', ');
 }
 
 /** Notizen mit Projekt (falls erfasst), z. B. «Lager · Vorbereitung». */

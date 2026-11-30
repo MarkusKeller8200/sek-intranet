@@ -28,6 +28,11 @@ laufend unter **Unveröffentlicht**. Ab 0.32.0 entsteht eine Version nur bei ein
 
 ### Neu
 
+- **Zeiterfassung: Spalte «Genehmigung» (#231):** Der Genehmigungsstatus aus ClickTime steht nicht mehr als Badge bei
+  «Herkunft», sondern in einer eigenen Spalte (nur mit ClickTime-Buchungen im Monat): in der Tageszeile mit Anzahl,
+  je Buchung mit genehmigender Person und Datum. Der Import speichert dafür `genehmigt_von` und `genehmigt_am`
+  (Modul Zeiterfassung 0.13.0, Plugin ClickTime 0.16).
+
 - **ClickTime: `/approvals` nach Doku, mehrstufige Genehmigung (#228):** ClickTime hat den Endpunkt freigeschaltet
   (30.11.2026). «Genehmigungen der Buchungen» ist jetzt `full` (Plugin 0.15), Scope `APPROVALS_READ` bestätigt,
   Filter `entry_type` und `last_update` im API-Tester beschrieben. Neu ausgewertet werden die Stufen 2 und 3

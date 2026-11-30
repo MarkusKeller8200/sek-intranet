@@ -585,7 +585,10 @@ class PluginClicktimeTest extends TestCase
         $this->assertSame('Arbeitszeit (clicktime)', app(Buchungsarten::class)->liste()['ct_arbeitszeit']['name']);
         // Genehmigungsstatus aus /approvals je Buchung (#200; Demo: erste Monatshälfte genehmigt, 15.10. zurückgenommen)
         $this->assertSame('Genehmigt', $import['quelle_status']);
+        // genehmigende Person (Name aus ClickTime) und Zeitpunkt (#231)
+        $this->assertSame(['Beat Beispiel', '2026-10-02 09:00:00'], [$import['genehmigt_von'], $import['genehmigt_am']]);
         $this->assertSame('Offen', $liste->firstWhere('datum', '2026-10-15')['quelle_status']);
+        $this->assertNull($liste->firstWhere('datum', '2026-10-15')['genehmigt_von'] ?? null);
         $this->assertSame('Offen', $liste->firstWhere('datum', '2026-10-20')['quelle_status']);
         $this->assertStringContainsString('Arbeitszeit = ct_arbeitszeit', (string) app(PluginManager::class)->state('clicktime')['settings']['mapping']);
         $this->assertNotNull($liste->firstWhere('kategorie', 'verwaltung'), 'von Hand erfasst bleibt');

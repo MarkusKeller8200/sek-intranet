@@ -57,8 +57,9 @@ von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (freigeschalt
   genehmigt» (mindestens Stufe 1, abschliessende Stufe fehlt) oder «Offen»; `approval_level` «erreichte/abschliessende
   Stufe» (z. B. «1/2»); `approved_by`, `approved_at` = Person und Zeitpunkt der höchsten erreichten Stufe.
 - Anzeige: Monatsblatt (eine Person: «Genehmigt – Name, Datum» bzw. «Teilweise genehmigt (Stufe 1 von 2) – Name,
-  Datum»; alle: «genehmigt / Buchungen (n teilweise)»), Zeiterfassung über `quelle_status` («Genehmigt»,
-  «Teilweise genehmigt 1/2», «Offen»). Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
+  Datum»; alle: «genehmigt / Buchungen (n teilweise)»), Zeiterfassung in der Spalte «Genehmigung» (#231): Tageszeile
+  mit Anzahl je Status, je Buchung `quelle_status` («Genehmigt», «Teilweise genehmigt 1/2», «Offen») sowie
+  `genehmigt_von` (Name aus ClickTime, sonst «Nr. …») und `genehmigt_am`; erst nach erneutem Übernehmen aktuell. Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
 - Demo: erste Monatshälfte genehmigt, bei Andrea Muster die Genehmigung vom 15. zurückgenommen, Daniel Probe zweistufig
   (bis zum 10. beide Stufen, danach nur Stufe 1).
 - Zu prüfen beim ersten echten Aufruf: Format von `approved_<n>_at` und ob `deleted` als eigener Datensatz oder als

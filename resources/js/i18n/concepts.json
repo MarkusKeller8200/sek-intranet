@@ -2869,6 +2869,7 @@
     "Neue Zeile": ["New row", "Neui Ziile"],
     "Kurzbeschreibung": ["Short description", "Churzbeschriibig"],
     "Herkunft": ["Origin", "Herkunft"],
+    "Genehmigung": ["Approval", "Gnehmigung"],
     "Glossar": ["Glossary", "Glossar"],
     "Zusammenführen nur, wenn die Bedeutung gleich ist – der Eintrag erhält dann alle Kategorien. Sonst «als mehrdeutig belassen».": [
         "Merge only if the meaning is the same – the entry then gets all categories. Otherwise «keep as ambiguous».",

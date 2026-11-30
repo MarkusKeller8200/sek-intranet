@@ -1117,6 +1117,31 @@ class Plugin extends BasePlugin implements DemoResponder
     // ---------- Daten ----------
 
     /**
+     * Namen aller ClickTime-Mitarbeitenden (#231, z. B. genehmigende Personen beim Übernehmen). Leer, wenn die Liste
+     * nicht abrufbar ist – dann zeigt der Import «Nr. …».
+     *
+     * @return array<string, string> Nr. → Name
+     */
+    public static function employeeNames(PluginContext $ctx): array
+    {
+        try {
+            $names = [];
+            foreach (self::list(self::expect($ctx->call('employees'))) as $e) {
+                $no = (string) ($e['employee_no'] ?? '');
+                if ($no !== '') {
+                    $names[$no] = self::fullName($e);
+                }
+            }
+
+            return $names;
+        } catch (\Exception $e) {
+            $ctx->log('Namen der Mitarbeitenden nicht abrufbar: '.$e->getMessage());
+
+            return [];
+        }
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     private function allEmployees(PluginContext $ctx): array

@@ -23,6 +23,7 @@ import {
     angerechnet,
     buchungsartName,
     freigaben,
+    genehmigung,
     herkunft,
     hhmm,
     kategorieName,
@@ -90,6 +91,8 @@ export default function EintraegeTabelle({
     const alleOffen =
         mitBuchungen.length > 0 && mitBuchungen.every((t) => offen.has(t));
     const aktionen = Boolean(onEdit || onDelete);
+    // Spalte «Genehmigung» nur mit Buchungen aus ClickTime (#231)
+    const mitGenehmigung = eintraege.some((e) => e.quelle === 'clicktime');
 
     const umschalten = (tag: string) => {
         const neu = new Set(offen);
@@ -136,6 +139,9 @@ export default function EintraegeTabelle({
                             <TableHead className="text-right">Ist</TableHead>
                             <TableHead className="text-right">Delta</TableHead>
                             <TableHead>Herkunft</TableHead>
+                            {mitGenehmigung && (
+                                <TableHead>Genehmigung</TableHead>
+                            )}
                             <TableHead>Notizen</TableHead>
                             {aktionen && <TableHead className="w-20" />}
                         </TableRow>
@@ -152,6 +158,7 @@ export default function EintraegeTabelle({
                                     kategorien={kategorien}
                                     auf={offen.has(tag)}
                                     aktionen={aktionen}
+                                    mitGenehmigung={mitGenehmigung}
                                     onToggle={() => umschalten(tag)}
                                 />
                                 {offen.has(tag) &&
@@ -167,6 +174,7 @@ export default function EintraegeTabelle({
                                                     p.eintraege.includes(e.id),
                                             )}
                                             kategorien={kategorien}
+                                            mitGenehmigung={mitGenehmigung}
                                             onEdit={onEdit}
                                             quelleBearbeiten={quelleBearbeiten}
                                             onDelete={onDelete}
@@ -249,6 +257,7 @@ function TagesZeile({
     kategorien,
     auf,
     aktionen,
+    mitGenehmigung,
     onToggle,
 }: {
     tag: string;
@@ -259,6 +268,7 @@ function TagesZeile({
     kategorien: Kategorien;
     auf: boolean;
     aktionen: boolean;
+    mitGenehmigung: boolean;
     onToggle: () => void;
 }) {
     // Ist ohne Kompensation (#169, wie ClickTime)
@@ -312,17 +322,22 @@ function TagesZeile({
             >
                 {delta === null ? '–' : hhmm(delta)}
             </TableCell>
-            <TableCell colSpan={aktionen ? 3 : 2}>
-                <span className="flex flex-wrap items-center gap-2">
-                    <Freigabe liste={liste} />
-                    <Hinweise pruefungen={pruefungen} />
-                </span>
+            {mitGenehmigung && (
+                <>
+                    <TableCell />
+                    <TableCell>
+                        <Freigabe liste={liste} />
+                    </TableCell>
+                </>
+            )}
+            <TableCell colSpan={(aktionen ? 2 : 1) + (mitGenehmigung ? 0 : 1)}>
+                <Hinweise pruefungen={pruefungen} />
             </TableCell>
         </TableRow>
     );
 }
 
-/** Genehmigungsstatus aus ClickTime (#200): Rohwert je Buchung, in der Tageszeile mit Anzahl. */
+/** Genehmigungsstatus aus ClickTime (#200, #231): Wert je Buchung, in der Tageszeile mit Anzahl. */
 function Freigabe({ liste }: { liste: Eintrag[] }) {
     const werte = freigaben(liste);
     if (werte.length === 0) {
@@ -381,8 +396,14 @@ function BuchungsZeile({
     fehler,
     onEdit,
     quelleBearbeiten = false,
+    mitGenehmigung,
     onDelete,
-}: Aktionen & { e: Eintrag; kategorien: Kategorien; fehler?: Pruefung }) {
+}: Aktionen & {
+    e: Eintrag;
+    kategorien: Kategorien;
+    fehler?: Pruefung;
+    mitGenehmigung: boolean;
+}) {
     const name =
         buchungsartName(kategorien, e.buchungsart) ||
         (e.art === 'abwesenheit' ? 'Abwesenheit' : 'Arbeit');
@@ -415,12 +436,17 @@ function BuchungsZeile({
                 {hhmm(e.stunden)}
             </TableCell>
             <TableCell />
-            <TableCell>
-                <span className="inline-flex flex-wrap items-center gap-1">
-                    {herkunft(e.quelle)}
-                    <Freigabe liste={[e]} />
-                </span>
-            </TableCell>
+            <TableCell>{herkunft(e.quelle)}</TableCell>
+            {mitGenehmigung && (
+                <TableCell>
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                        <Freigabe liste={[e]} />
+                        <span className="text-muted-foreground" translate="no">
+                            {genehmigung(e)}
+                        </span>
+                    </span>
+                </TableCell>
+            )}
             <TableCell className="text-muted-foreground" translate="no">
                 {notizen(e)}
             </TableCell>
