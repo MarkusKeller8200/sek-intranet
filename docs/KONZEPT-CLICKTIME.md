@@ -60,6 +60,20 @@ von dev.clicktime.ch (05.11.2026), 51 Endpunkte; dazu `/approvals` (freigeschalt
   Datum»; alle: «genehmigt / Buchungen (n teilweise)»), Zeiterfassung in der Spalte «Genehmigung» (#231): Tageszeile
   mit Anzahl je Status, je Buchung `quelle_status` («Genehmigt», «Teilweise genehmigt 1/2», «Offen») sowie
   `genehmigt_von` (Name aus ClickTime, sonst «Nr. …») und `genehmigt_am`; erst nach erneutem Übernehmen aktuell. Der Monatsabschluss vergleicht die Genehmigung nicht (nur die Buchungsfelder).
+- Einstellungen je Abteilung in ClickTime (Maske «Abteilung bearbeiten», Stand 30.11.2026): «Manager» (eine oder
+  mehrere Personen), «Stellvertreter», «Controller»; «Genehmigung 2. bzw. 3. Vorgesetzter in Monatsgenehmigung
+  hinzufügen» (ergibt `final_approver_level`: 1 plus die gesetzten Häkchen); «Kann 1. bzw. 2. Vorgesetzten
+  genehmigen» (höhere Stufe darf anstelle der tieferen genehmigen); «1. Vorgesetzter bei Genehmigungsanfragen
+  überspringen»; dieselben Einstellungen getrennt für Spesen; «Übergeordnete Organisationseinheit».
+- Annahmen, zu bestätigen (Support oder erster Monat einer Abteilung mit zwei Managern):
+    - Bei mehreren Managern genügt die Genehmigung von einem (wie die Unterschrift des Monatsrapports im Intranet,
+      #208: alle Manager als Vorgesetzte hinterlegt, eine Person unterschreibt).
+    - Der 2. bzw. 3. Vorgesetzte ist der Manager der übergeordneten Organisationseinheit (bzw. von deren übergeordneter).
+    - Eine Stellvertretung kann die 1. Stufe genehmigen.
+    - Ob die API diese Abteilungseinstellungen liefert (`GET /departments`, `/departments/{nr}/managers`), ist offen –
+      die Doku nennt keine Antwortfelder. Erst dann lässt sich anzeigen, wie viele und wer noch genehmigen müssen.
+- Wer genehmigt hat, zeigt `/approvals` (`approved_<n>_by`); die Zeiterfassung zeigt es in der Spalte «Genehmigung»
+  (#231).
 - Demo: erste Monatshälfte genehmigt, bei Andrea Muster die Genehmigung vom 15. zurückgenommen, Daniel Probe zweistufig
   (bis zum 10. beide Stufen, danach nur Stufe 1).
 - Zu prüfen beim ersten echten Aufruf: Format von `approved_<n>_at` und ob `deleted` als eigener Datensatz oder als
